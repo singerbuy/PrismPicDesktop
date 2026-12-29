@@ -1,0 +1,86 @@
+"""Template for a trusted drop-in gallery adapter.
+
+Copy this file to ``<site>.py`` (remove the ``.example`` suffix) in
+``%APPDATA%\\JMComicDownloader\\gallery\\rules`` and implement the methods you
+need.  The module is imported and executed by the application, so only use
+files you trust.
+
+Reference implementations:
+  jmdownloader/gallery/adapters/moebooru.py
+  jmdownloader/gallery/adapters/gelbooru.py   (HTML + detail tags)
+  jmdownloader/gallery/adapters/wallhaven.py  (JSON API + HTML fallback)
+"""
+
+from jmdownloader.gallery.adapters.base import SiteAdapter, absolute_url, split_tags, to_int
+from jmdownloader.gallery.errors import CapabilityUnavailable
+from jmdownloader.gallery.models import (
+    Capabilities,
+    GalleryPage,
+    GalleryPost,
+    PopularOption,
+    SearchQuery,
+)
+
+
+class MySiteAdapter(SiteAdapter):
+    id = "my-site"
+    name = "My Site"
+    base_url = "https://example.com"
+    # Set True only when you intentionally replace a built-in site id.
+    override = False
+    capabilities = Capabilities(
+        popular_options=(PopularOption("week", "周榜", ("week",)),),
+        rating_filters=("safe", "all"),
+        detail=False,
+        tag_suggest=False,
+    )
+
+    def __init__(self, http, settings=None):
+        super().__init__(http, settings, site_id=self.id)
+
+    def search(self, query: SearchQuery) -> GalleryPage:
+        page = max(1, int(query.page))
+        data = self.http.get_json(
+            self.id,
+            f"{self.base_url}/api/posts",
+            params={"q": query.tags, "page": page, "limit": 40},
+            referer=self.referer,
+        )
+        items = data.get("data") if isinstance(data, dict) else data
+        posts = tuple(self._post(item) for item in items or [] if isinstance(item, dict))
+        return GalleryPage(posts=posts, page=page, has_more=len(posts) >= 40)
+
+    def popular(self, query: SearchQuery) -> GalleryPage:
+        if not self.capabilities.popular_options:
+            raise CapabilityUnavailable(f"{self.name} 不支持榜单")
+        page = max(1, int(query.page))
+        data = self.http.get_json(
+            self.id,
+            f"{self.base_url}/api/popular",
+            params={"page": page, "range": query.period or "week"},
+            referer=self.referer,
+        )
+        items = data.get("data") if isinstance(data, dict) else data
+        posts = tuple(self._post(item) for item in items or [] if isinstance(item, dict))
+        return GalleryPage(posts=posts, page=page, has_more=len(posts) >= 40)
+
+    def _post(self, item: dict) -> GalleryPost:
+        file_url = absolute_url(self.base_url, str(item.get("file_url") or ""))
+        return GalleryPost(
+            site=self.id,
+            id=str(item.get("id") or ""),
+            preview_url=absolute_url(self.base_url, str(item.get("thumb_url") or "")),
+            sample_url=absolute_url(self.base_url, str(item.get("sample_url") or "")),
+            file_url=file_url,
+            width=to_int(item.get("width")),
+            height=to_int(item.get("height")),
+            file_ext=str(item.get("file_ext") or "jpg"),
+            tags=tuple(split_tags(item.get("tags"))),
+            score=to_int(item.get("score")),
+            rating=str(item.get("rating") or "s")[:1].lower(),
+            page_url=absolute_url(self.base_url, str(item.get("page_url") or "")),
+        )
+
+
+def create_adapter(http, settings):
+    return MySiteAdapter(http, settings)

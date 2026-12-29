@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "example-api",
+  "name": "Example API Site",
+  "enabled": false,
+  "override": false,
+  "base_url": "https://example.com",
+  "referer": "https://example.com/",
+  "rate_limit": 0.6,
+  "headers": {},
+  "search": {
+    "request": {
+      "method": "GET",
+      "path": "/api/posts",
+      "query": {
+        "q": "@tags",
+        "page": "@page",
+        "limit": "@limit"
+      }
+    },
+    "list_path": "$.data[*]",
+    "page_size": 40,
+    "total_path": "$.total",
+    "fields": {
+      "id": "$.id",
+      "preview": "$.thumb_url",
+      "sample": "$.sample_url",
+      "file": "$.file_url",
+      "width": "$.width",
+      "height": "$.height",
+      "ext": "$.file_ext",
+      "tags": "$.tags",
+      "score": "$.score",
+      "rating": "$.rating",
+      "page_url": "$.page_url"
+    }
+  },
+  "popular": [
+    {
+      "key": "week",
+      "label": "周榜",
+      "periods": ["week"],
+      "request": {
+        "path": "/api/popular",
+        "query": {
+          "page": "@page",
+          "range": "@period"
+        }
+      }
+    }
+  ]
+}
